@@ -5,12 +5,14 @@ import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/brand_logo.dart';
 
 class RegisterPage extends StatefulWidget {
+  final String role;
   final VoidCallback onBack;
   final VoidCallback onContinue;
   final VoidCallback onGoToLogin;
 
   const RegisterPage({
     super.key,
+    required this.role,
     required this.onBack,
     required this.onContinue,
     required this.onGoToLogin,
@@ -22,9 +24,9 @@ class RegisterPage extends StatefulWidget {
 
 class _RegisterPageState extends State<RegisterPage> {
   final _formKey = GlobalKey<FormState>();
-  final _nameController = TextEditingController(text: '');
-  final _emailController = TextEditingController(text: '');
-  final _passwordController = TextEditingController(text: '');
+  final _nameController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
   bool _obscurePassword = true;
   bool _isLoading = false;
   String? _errorMessage;
@@ -38,6 +40,7 @@ class _RegisterPageState extends State<RegisterPage> {
   }
 
   Future<void> _handleSubmit() async {
+    if (_isLoading) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
     setState(() {
@@ -50,7 +53,7 @@ class _RegisterPageState extends State<RegisterPage> {
         name: _nameController.text.trim(),
         email: _emailController.text.trim(),
         password: _passwordController.text,
-        role: 'CLIENT',
+        role: widget.role,
       );
       if (mounted) {
         widget.onContinue();

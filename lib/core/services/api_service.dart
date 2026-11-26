@@ -3,28 +3,35 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../services/notification_service.dart';
+import '../../services/session_service.dart';
 
 class ApiService {
-  static const String _keyToken = 'sabios_token';
   static const String _keyUser = 'sabios_user';
 
   // Configuração automática de host:
   // - Emulador Android: 10.0.2.2
   // - iOS / Desktop / Web: localhost
   static String get baseUrl {
+    const custom = String.fromEnvironment('API_BASE_URL');
+    if (custom.isNotEmpty) return custom;
     if (kIsWeb) return 'http://localhost:8080/api/v1';
     if (Platform.isAndroid) return 'http://10.0.2.2:8080/api/v1';
     return 'http://localhost:8080/api/v1';
   }
 
   static Future<String?> getToken() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(_keyToken);
+    return await SessionService.getValidToken();
   }
 
   static Future<void> saveSession(String token, Map<String, dynamic> user) async {
+    await SessionService.saveToken(token);
+    try {
+      await NotificationService.initialize(jwtToken: token);
+    } catch (e) {
+      debugPrint('[ApiService] Aviso ao inicializar notificações: $e');
+    }
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_keyToken, token);
     await prefs.setString(_keyUser, jsonEncode(user));
   }
 
@@ -40,8 +47,8 @@ class ApiService {
   }
 
   static Future<void> clearSession() async {
+    await SessionService.clearToken();
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_keyToken);
     await prefs.remove(_keyUser);
   }
 
