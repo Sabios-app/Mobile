@@ -1,17 +1,20 @@
+import 'dart:async';
+
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
+
 import '../../../core/theme/app_colors.dart';
-import '../widgets/home_header.dart';
-import '../widgets/notifications_popover.dart';
-import '../widgets/conselheiro/conselheiro_header.dart';
-import '../widgets/conselheiro/conselheiro_metrics.dart';
-import '../widgets/conselheiro/conselheiro_next_session_card.dart';
-import '../widgets/conselheiro/conselheiro_pending_requests.dart';
-import '../../../services/user_service.dart';
-import '../../../services/mentoring_service.dart';
-import '../../../services/action_plan_service.dart';
-import '../../../services/app_notification_service.dart';
 import '../../../models/mentoring_model.dart';
 import '../../../models/user_model.dart';
+import '../../../services/action_plan_service.dart';
+import '../../../services/app_notification_service.dart';
+import '../../../services/mentoring_service.dart';
+import '../../../services/user_service.dart';
+import '../widgets/conselheiro/conselheiro_header.dart';
+import '../widgets/conselheiro/conselheiro_next_session_card.dart';
+import '../widgets/conselheiro/conselheiro_pending_requests.dart';
+import '../widgets/home_header.dart';
+import '../widgets/notifications_popover.dart';
 
 class CounselorHomePage extends StatefulWidget {
   final ValueChanged<int>? onNavigateToTab;
@@ -22,7 +25,7 @@ class CounselorHomePage extends StatefulWidget {
   State<CounselorHomePage> createState() => _CounselorHomePageState();
 }
 
-class _CounselorHomePageState extends State<CounselorHomePage> {
+class _CounselorHomePageState extends State<CounselorHomePage> with WidgetsBindingObserver {
   UserModel? _user = UserService.currentUser;
   bool _isAvailable = true;
   MentoringModel? _nextSession;
@@ -30,11 +33,33 @@ class _CounselorHomePageState extends State<CounselorHomePage> {
   int _unreadNotifications = 0;
   List<NotificationItem> _notifications = [];
   bool _notificationsOpen = false;
+  StreamSubscription<RemoteMessage>? _fcmSubscription;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadData();
+
+    _fcmSubscription = FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+      if (!mounted) return;
+      _loadData();
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Atualiza quando o app volta para o primeiro plano (ex: ao abrir pela notificação)
+    if (state == AppLifecycleState.resumed && mounted) {
+      _loadData();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _fcmSubscription?.cancel();
+    super.dispose();
   }
 
   Future<void> _loadData() async {
@@ -48,29 +73,37 @@ class _CounselorHomePageState extends State<CounselorHomePage> {
       setState(() {
         _user = user;
         _unreadNotifications = unread;
-        if (notifs.isNotEmpty) {
-          _notifications = notifs.map((n) {
-            return NotificationItem(
-              id: n.id,
-              title: n.title,
-              message: n.message,
-              time: 'Hoje',
-              isUnread: !n.read,
-            );
-          }).toList();
-        }
+        _notifications = notifs.map((n) {
+          final diff = n.createdAt != null
+              ? DateTime.now().difference(n.createdAt!)
+              : Duration.zero;
+          String timeStr = 'Hoje';
+          if (diff.inMinutes < 60) {
+            timeStr = 'Há ${diff.inMinutes} min';
+          } else if (diff.inHours < 24) {
+            timeStr = 'Há ${diff.inHours}h';
+          } else {
+            timeStr = 'Há ${diff.inDays} dias';
+          }
 
-        _pendingRequests =
-            mentorings.where((m) => m.status.toUpperCase() == 'REQUESTED').toList();
-        final confirmed =
-        mentorings.where((m) => m.status.toUpperCase() == 'CONFIRMED').toList();
-        if (confirmed.isNotEmpty) {
-          _nextSession = confirmed.first;
-        } else if (mentorings.isNotEmpty) {
-          _nextSession = mentorings.first;
-        } else {
-          _nextSession = null;
-        }
+          return NotificationItem(
+            id: n.id,
+            title: n.title,
+            message: n.message,
+            time: timeStr,
+            isUnread: !n.read,
+          );
+        }).toList();
+
+        _pendingRequests = mentorings
+            .where((m) => m.status.toUpperCase() == 'REQUESTED')
+            .toList();
+
+        final confirmed = mentorings
+            .where((m) => m.status.toUpperCase() == 'CONFIRMED')
+            .toList();
+
+        _nextSession = confirmed.isNotEmpty ? confirmed.first : null;
       });
     } catch (_) {
       if (!mounted) return;
@@ -81,12 +114,60 @@ class _CounselorHomePageState extends State<CounselorHomePage> {
     }
   }
 
+  Future<void> _toggleNotifications() async {
+    final willOpen = !_notificationsOpen;
+    setState(() {
+      _notificationsOpen = willOpen;
+      if (willOpen) {
+        _unreadNotifications = 0;
+        _notifications = _notifications
+            .map((n) => NotificationItem(
+          id: n.id,
+          title: n.title,
+          message: n.message,
+          time: n.time,
+          isUnread: false,
+        ))
+            .toList();
+      }
+    });
+
+    if (willOpen) {
+      try {
+        await AppNotificationService.markAllAsRead();
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _handleDismissNotification(NotificationItem item) async {
+    setState(() {
+      _notifications.removeWhere((n) => n.id == item.id);
+    });
+    try {
+      await AppNotificationService.markAsRead(item.id);
+    } catch (_) {}
+  }
+
   void _onEnterRoom() {
     if (_nextSession == null) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Conectando à videoconferência com o cliente...'),
+      SnackBar(
+        content: const Row(
+          children: [
+            const Icon(Icons.videocam_rounded, color: AppColors.accentGold),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                'Conectando à sala virtual com o cliente...',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
         backgroundColor: AppColors.primaryTeal,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        duration: const Duration(seconds: 3),
       ),
     );
   }
@@ -128,7 +209,9 @@ class _CounselorHomePageState extends State<CounselorHomePage> {
                 controller: taskController,
                 decoration: InputDecoration(
                   labelText: 'Título da ação prática combinada na mentoria',
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
                 ),
               ),
               const SizedBox(height: 12),
@@ -136,7 +219,9 @@ class _CounselorHomePageState extends State<CounselorHomePage> {
                 controller: deadlineController,
                 decoration: InputDecoration(
                   labelText: 'Prazo sugerido (ex: Até a próxima sessão)',
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
                 ),
               ),
               const SizedBox(height: 20),
@@ -146,7 +231,9 @@ class _CounselorHomePageState extends State<CounselorHomePage> {
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primaryTeal,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
                   ),
                   onPressed: () async {
                     final title = taskController.text.trim();
@@ -163,7 +250,9 @@ class _CounselorHomePageState extends State<CounselorHomePage> {
                     if (mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
-                          content: Text('Tarefa adicionada com sucesso ao plano do cliente!'),
+                          content: Text(
+                            'Tarefa adicionada com sucesso ao plano do cliente!',
+                          ),
                           backgroundColor: Colors.green,
                         ),
                       );
@@ -171,7 +260,10 @@ class _CounselorHomePageState extends State<CounselorHomePage> {
                   },
                   child: const Text(
                     'Salvar Tarefa no Plano',
-                    style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
               ),
@@ -224,7 +316,7 @@ class _CounselorHomePageState extends State<CounselorHomePage> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: HomeHeader(
-        onNotificationsTap: () => setState(() => _notificationsOpen = !_notificationsOpen),
+        onNotificationsTap: _toggleNotifications,
         hasUnreadNotifications: _unreadNotifications > 0,
       ),
       body: Stack(
@@ -240,15 +332,16 @@ class _CounselorHomePageState extends State<CounselorHomePage> {
                 children: [
                   CounselorHeader(
                     name: name,
-                    title: _user?.role ?? '',
+                    title: _user?.isCounselor == true
+                        ? 'CONSELHEIRO'
+                        : 'CLIENTE',
                     avatarUrl: avatar,
                     isAvailable: _isAvailable,
-                    onToggleAvailability: (val) => setState(() => _isAvailable = val),
+                    onToggleAvailability: (val) =>
+                        setState(() => _isAvailable = val),
                     onManageAgenda: () => widget.onNavigateToTab?.call(1),
                   ),
                   const SizedBox(height: 20),
-                  const CounselorMetrics(),
-                  const SizedBox(height: 24),
                   CounselorNextSessionCard(
                     session: _nextSession,
                     onEnterRoom: _onEnterRoom,
@@ -273,6 +366,7 @@ class _CounselorHomePageState extends State<CounselorHomePage> {
               child: NotificationsPopover(
                 notifications: _notifications,
                 onClose: () => setState(() => _notificationsOpen = false),
+                onDismiss: _handleDismissNotification,
               ),
             ),
         ],

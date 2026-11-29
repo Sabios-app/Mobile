@@ -1,5 +1,10 @@
+import 'dart:async';
+
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
+
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/date_utils.dart';
 import '../widgets/home_header.dart';
 import '../widgets/greeting_section.dart';
 import '../widgets/next_session_card.dart';
@@ -17,49 +22,55 @@ import '../../../models/user_model.dart';
 class HomePage extends StatefulWidget {
   final ValueChanged<int>? onNavigateToTab;
 
-  const HomePage({
-    super.key,
-    this.onNavigateToTab,
-  });
+  const HomePage({super.key, this.onNavigateToTab});
 
   @override
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   UserModel? _user;
   List<TaskItem> _tasks = [];
   int _unreadNotificationsCount = 0;
   List<NotificationItem> _notifications = [];
   bool _notificationsOpen = false;
 
-  Mentor _recommendedMentor = const Mentor(
-    id: 'carlos',
-    name: 'Carlos Almeida',
-    role: 'Vendas & Estratégia',
-    image: 'https://images.unsplash.com/photo-1750853752220-0facda334bd7?crop=faces&fit=crop&w=200&h=200&q=85',
-    rating: '4,8',
-    sessions: '96 sessões',
-    price: r'R$ 160',
-    available: 'Amanhã, às 10h',
-    tags: ['Vendas', 'Planejamento'],
-    bio: 'Liderou times comerciais por mais de 28 anos no varejo e atacado.',
-  );
+  Mentor? _recommendedMentor;
+  UpcomingSession? _session;
 
-  UpcomingSession _session = const UpcomingSession(
-    title: 'Fluxo de caixa sem complicação',
-    mentorName: 'Helena Martins',
-    mentorRole: 'Finanças & Gestão',
-    mentorImage: 'https://images.unsplash.com/photo-1758691737605-69a0e78bd193?crop=faces&fit=crop&w=200&h=200&q=85',
-    time: '15h',
-    duration: '60 min',
-    dateBadge: 'Hoje',
-  );
+  Timer? _pollingTimer;
+  StreamSubscription<RemoteMessage>? _fcmSubscription;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadInitialData();
+
+    // Atualiza automaticamente quando o conselheiro aceitar/recusar ou atribuir tarefa
+    _pollingTimer = Timer.periodic(const Duration(seconds: 8), (_) {
+      if (mounted) _loadInitialData();
+    });
+
+    _fcmSubscription = FirebaseMessaging.onMessage.listen((_) async {
+      await Future.delayed(const Duration(milliseconds: 400));
+      if (mounted) _loadInitialData();
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      _loadInitialData();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _pollingTimer?.cancel();
+    _fcmSubscription?.cancel();
+    super.dispose();
   }
 
   Future<void> _loadInitialData() async {
@@ -69,7 +80,6 @@ class _HomePageState extends State<HomePage> {
       setState(() => _user = user);
     }
 
-    // Evita chamar /action-plans quando o usuário for COUNSELOR (já que a home ativa é a do conselheiro)
     if (!(user?.isCounselor ?? false)) {
       _loadTasks();
     }
@@ -83,29 +93,17 @@ class _HomePageState extends State<HomePage> {
     try {
       final plans = await ActionPlanService.getActionPlans();
       if (!mounted) return;
-      if (plans.isNotEmpty) {
-        setState(() {
-          _tasks = plans.map((p) {
-            final due = p.dueDate ?? p.deadline ?? 'Sem prazo definido';
-            return TaskItem(
-              id: p.id,
-              title: p.title,
-              dueDate: due,
-              isCompleted: p.completed,
-            );
-          }).toList();
-        });
-      } else {
-        setState(() {
-          if (_tasks.isEmpty) {
-            _tasks = const [
-              TaskItem(id: '1', title: 'Revisar despesas fixas', dueDate: 'Até sexta-feira', isCompleted: true),
-              TaskItem(id: '2', title: 'Separar contas pessoais', dueDate: 'Até 18 de junho'),
-              TaskItem(id: '3', title: 'Projetar caixa para 90 dias', dueDate: 'Até 21 de junho'),
-            ];
-          }
-        });
-      }
+      setState(() {
+        _tasks = plans.map((p) {
+          final due = p.dueDate ?? p.deadline ?? 'Sem prazo definido';
+          return TaskItem(
+            id: p.id,
+            title: p.title,
+            dueDate: due,
+            isCompleted: p.completed,
+          );
+        }).toList();
+      });
     } catch (_) {}
   }
 
@@ -115,73 +113,91 @@ class _HomePageState extends State<HomePage> {
     if (!mounted) return;
     setState(() {
       _unreadNotificationsCount = unread;
-      if (notifs.isNotEmpty) {
-        _notifications = notifs.map((n) {
-          final diff = n.createdAt != null
-              ? DateTime.now().difference(n.createdAt!)
-              : Duration.zero;
-          String timeStr = 'Hoje';
-          if (diff.inMinutes < 60) {
-            timeStr = 'Há ${diff.inMinutes} min';
-          } else if (diff.inHours < 24) {
-            timeStr = 'Há ${diff.inHours}h';
-          } else {
-            timeStr = 'Há ${diff.inDays} dias';
-          }
+      _notifications = notifs.map((n) {
+        final diff = n.createdAt != null
+            ? DateTime.now().difference(n.createdAt!)
+            : Duration.zero;
+        String timeStr = 'Hoje';
+        if (diff.inMinutes < 60) {
+          timeStr = 'Há ${diff.inMinutes} min';
+        } else if (diff.inHours < 24) {
+          timeStr = 'Há ${diff.inHours}h';
+        } else {
+          timeStr = 'Há ${diff.inDays} dias';
+        }
 
-          return NotificationItem(
-            id: n.id,
-            title: n.title,
-            message: n.message,
-            time: timeStr,
-            isUnread: !n.read,
-          );
-        }).toList();
-      }
+        return NotificationItem(
+          id: n.id,
+          title: n.title,
+          message: n.message,
+          time: timeStr,
+          isUnread: !n.read,
+        );
+      }).toList();
     });
   }
 
   Future<void> _loadNextMentoring() async {
     final mentorings = await MentoringService.getMyMentorings();
-    if (!mounted || mentorings.isEmpty) return;
+    if (!mounted) return;
 
-    final next = mentorings.firstWhere(
-      (m) => m.isConfirmed && (m.scheduledAt == null || m.scheduledAt!.isAfter(DateTime.now().subtract(const Duration(hours: 1)))),
-      orElse: () => mentorings.first,
-    );
+    if (mentorings.isEmpty) {
+      setState(() => _session = null);
+      return;
+    }
 
+    final nowBrazil = AppDateUtils.nowInBrazil();
+
+    final upcoming = mentorings.where((m) {
+      final st = m.status.toUpperCase();
+      return (st == 'CONFIRMED' || st == 'REQUESTED') &&
+          (m.scheduledAt == null ||
+              m.scheduledAt!.isAfter(
+                nowBrazil.subtract(const Duration(hours: 1)),
+              ));
+    }).toList();
+
+    if (upcoming.isEmpty) {
+      setState(() => _session = null);
+      return;
+    }
+
+    // Ordena pela mais próxima primeiro
+    upcoming.sort((a, b) {
+      if (a.scheduledAt == null) return 1;
+      if (b.scheduledAt == null) return -1;
+      return a.scheduledAt!.compareTo(b.scheduledAt!);
+    });
+
+    final next = upcoming.first;
     setState(() {
-      final hour = next.scheduledAt != null ? '${next.scheduledAt!.hour}h' : '15h';
-      _session = UpcomingSession(
-        title: next.title,
-        mentorName: next.specialist?.user.name ?? 'Helena Martins',
-        mentorRole: next.specialist?.specialty ?? 'Finanças & Gestão',
-        mentorImage: next.specialist?.user.avatarUrl ?? 'https://images.unsplash.com/photo-1758691737605-69a0e78bd193?crop=faces&fit=crop&w=200&h=200&q=85',
-        time: hour,
-        duration: '60 min',
-        dateBadge: 'Hoje',
-      );
+      _session = UpcomingSession.fromMentoring(next);
     });
   }
 
   Future<void> _loadRecommendedMentor() async {
     final specialists = await SpecialistService.getSpecialists(size: 1);
-    if (!mounted || specialists.isEmpty) return;
+    if (!mounted) return;
+
+    if (specialists.isEmpty) {
+      setState(() => _recommendedMentor = null);
+      return;
+    }
 
     final s = specialists.first;
     setState(() {
       _recommendedMentor = Mentor(
         id: s.id,
-        name: s.user.name.isNotEmpty ? s.user.name : 'Carlos Almeida',
+        name: s.user.name,
         role: s.specialty.isNotEmpty ? s.specialty : s.title,
-        image: (s.user.avatarUrl != null && s.user.avatarUrl!.isNotEmpty)
-            ? s.user.avatarUrl!
-            : 'https://images.unsplash.com/photo-1750853752220-0facda334bd7?crop=faces&fit=crop&w=200&h=200&q=85',
-        rating: s.rating > 0 ? s.rating.toStringAsFixed(1).replaceAll('.', ',') : '4,8',
-        sessions: '96 sessões',
+        image: s.user.avatarUrl ?? '',
+        rating: s.rating > 0
+            ? s.rating.toStringAsFixed(1).replaceAll('.', ',')
+            : '0,0',
+        sessions: '',
         price: 'R\$ ${s.hourlyRate.toInt()}',
         available: 'Disponível',
-        tags: [s.specialty, 'Consultoria'],
+        tags: s.specialty.isNotEmpty ? [s.specialty] : [],
         bio: s.bio,
       );
     });
@@ -194,9 +210,10 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _toggleTask(String id) async {
-    // Atualização otimista na UI
     setState(() {
-      _tasks = _tasks.map((t) => t.id == id ? t.copyWith(isCompleted: !t.isCompleted) : t).toList();
+      _tasks = _tasks
+          .map((t) => t.id == id ? t.copyWith(isCompleted: !t.isCompleted) : t)
+          .toList();
     });
 
     try {
@@ -242,7 +259,9 @@ class _HomePageState extends State<HomePage> {
                 controller: titleController,
                 decoration: InputDecoration(
                   labelText: 'O que precisa ser feito?',
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
                 ),
               ),
               const SizedBox(height: 12),
@@ -250,7 +269,9 @@ class _HomePageState extends State<HomePage> {
                 controller: deadlineController,
                 decoration: InputDecoration(
                   labelText: 'Prazo (ex: Até sexta-feira ou 2026-12-01)',
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
                 ),
               ),
               const SizedBox(height: 20),
@@ -260,7 +281,9 @@ class _HomePageState extends State<HomePage> {
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primaryTeal,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
                   ),
                   onPressed: () async {
                     final title = titleController.text.trim();
@@ -276,7 +299,11 @@ class _HomePageState extends State<HomePage> {
                   },
                   child: const Text(
                     'Adicionar Tarefa',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
               ),
@@ -287,10 +314,46 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  void _toggleNotifications() => setState(() => _notificationsOpen = !_notificationsOpen);
+  Future<void> _toggleNotifications() async {
+    final willOpen = !_notificationsOpen;
+    setState(() {
+      _notificationsOpen = willOpen;
+      if (willOpen) {
+        _unreadNotificationsCount = 0;
+        _notifications = _notifications
+            .map(
+              (n) => NotificationItem(
+                id: n.id,
+                title: n.title,
+                message: n.message,
+                time: n.time,
+                isUnread: false,
+              ),
+            )
+            .toList();
+      }
+    });
+
+    if (willOpen) {
+      try {
+        await AppNotificationService.markAllAsRead();
+      } catch (_) {}
+    }
+  }
+
   void _closeNotifications() => setState(() => _notificationsOpen = false);
 
+  Future<void> _handleDismissNotification(NotificationItem item) async {
+    setState(() {
+      _notifications.removeWhere((n) => n.id == item.id);
+    });
+    try {
+      await AppNotificationService.markAsRead(item.id);
+    } catch (_) {}
+  }
+
   void _onEnterRoom() {
+    if (_session == null) return;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -300,7 +363,7 @@ class _HomePageState extends State<HomePage> {
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                'Conectando à sala virtual com ${_session.mentorName}...',
+                'Conectando à sala virtual com ${_session!.mentorName}...',
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
             ),
@@ -316,14 +379,14 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
-    final displayName = _user?.name.isNotEmpty == true ? _user!.name : 'Marina Costa';
-    final displayAvatar = _user?.avatarUrl ?? 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?crop=faces&fit=crop&w=200&h=200&q=85';
+    final displayName = _user?.name ?? '';
+    final displayAvatar = _user?.avatarUrl ?? '';
 
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: HomeHeader(
         onNotificationsTap: _toggleNotifications,
-        hasUnreadNotifications: _unreadNotificationsCount > 0 || _notifications.any((n) => n.isUnread),
+        hasUnreadNotifications: _unreadNotificationsCount > 0,
       ),
       body: Stack(
         children: [
@@ -341,10 +404,28 @@ class _HomePageState extends State<HomePage> {
                     userAvatarUrl: displayAvatar,
                     onAvatarTap: () => widget.onNavigateToTab?.call(4),
                   ),
-                  NextSessionCard(
-                    session: _session,
-                    onEnterRoom: _onEnterRoom,
-                  ),
+                  if (_session != null)
+                    NextSessionCard(
+                      session: _session!,
+                      onEnterRoom: _onEnterRoom,
+                    )
+                  else
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: AppColors.borderLight),
+                      ),
+                      child: const Text(
+                        'Nenhuma sessão agendada no momento.',
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ),
                   const SizedBox(height: 28),
                   ActionPlanSection(
                     tasks: _tasks,
@@ -352,12 +433,20 @@ class _HomePageState extends State<HomePage> {
                     onToggleTask: _toggleTask,
                     onSeeAll: _showCreateTaskDialog,
                   ),
-                  const SizedBox(height: 28),
-                  RecommendedMentorCard(
-                    mentor: _recommendedMentor,
-                    onSelectMentor: () => MentorBookingSheet.show(context, _recommendedMentor),
-                    onExplore: () => widget.onNavigateToTab?.call(1),
-                  ),
+                  if (_recommendedMentor != null) ...[
+                    const SizedBox(height: 28),
+                    RecommendedMentorCard(
+                      mentor: _recommendedMentor!,
+                      onSelectMentor: () async {
+                        await MentorBookingSheet.show(
+                          context,
+                          _recommendedMentor!,
+                        );
+                        if (mounted) _loadInitialData();
+                      },
+                      onExplore: () => widget.onNavigateToTab?.call(1),
+                    ),
+                  ],
                   const SizedBox(height: 40),
                 ],
               ),
@@ -371,6 +460,7 @@ class _HomePageState extends State<HomePage> {
               child: NotificationsPopover(
                 notifications: _notifications,
                 onClose: _closeNotifications,
+                onDismiss: _handleDismissNotification,
               ),
             ),
         ],

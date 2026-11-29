@@ -125,18 +125,27 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
       );
     }
 
-    final isCounselor = _currentUser?.isCounselor ?? false;
+    final isCounselor = UserService.currentUser?.role.toUpperCase() == 'COUNSELOR' ||
+        UserService.currentUser?.role.toUpperCase() == 'SPECIALIST';
 
-    final homeView = isCounselor
-        ? CounselorHomePage(onNavigateToTab: _onTabChanged)
-        : HomePage(onNavigateToTab: _onTabChanged);
-
-    final pages = [
-      homeView,
-      const ExplorePage(),
-      AgendaPage(onScheduleNew: () => _onTabChanged(1)),
+    final pages = isCounselor
+        ? [
+      CounselorHomePage(
+        onNavigateToTab: (index) => setState(() => _currentIndex = index),
+      ),
+      AgendaPage(onScheduleNew: () {}),
       const MessagesPage(),
-      ProfilePage(onLogout: widget.onLogout),
+      const ProfilePage(),
+    ]
+        : [
+      HomePage(
+        onNavigateToTab: (index) => setState(() => _currentIndex = index),
+      ),
+      const ExplorePage(),
+      AgendaPage(
+        onScheduleNew: () => setState(() => _currentIndex = 1),
+      ),      const MessagesPage(),
+      const ProfilePage(),
     ];
 
     return Scaffold(
@@ -146,8 +155,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
       ),
       bottomNavigationBar: SabiosBottomNavBar(
         currentIndex: _currentIndex,
-        onTap: _onTabChanged,
+        onTap: (index) => setState(() => _currentIndex = index),
         unreadMessagesCount: _unreadMessagesCount,
+        isCounselor: isCounselor,
       ),
     );
   }

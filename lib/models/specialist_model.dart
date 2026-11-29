@@ -1,3 +1,4 @@
+import '../core/utils/date_utils.dart';
 import 'user_model.dart';
 
 class SpecialistModel {
@@ -29,21 +30,19 @@ class SpecialistModel {
       user: json['user'] is Map<String, dynamic>
           ? UserModel.fromJson(json['user'])
           : UserModel(
-              id: '',
-              name: json['name']?.toString() ?? '',
-              email: '',
-              role: 'CONSELHEIRO',
-              avatarUrl: json['avatarUrl']?.toString(),
-            ),
+        id: '',
+        name: json['name']?.toString() ?? '',
+        email: '',
+        role: 'CONSELHEIRO',
+        avatarUrl: json['avatarUrl']?.toString(),
+      ),
       title: json['title']?.toString() ?? '',
       specialty: json['specialty']?.toString() ?? '',
       bio: json['bio']?.toString() ?? '',
       rating: (json['rating'] as num?)?.toDouble() ?? 0.0,
       hourlyRate: (json['hourlyRate'] as num?)?.toDouble() ?? 0.0,
       isAvailable: json['isAvailable'] == true || json['available'] == true,
-      createdAt: json['createdAt'] != null
-          ? DateTime.tryParse(json['createdAt'].toString())
-          : null,
+      createdAt: AppDateUtils.parseUtcToLocal(json['createdAt']),
     );
   }
 }

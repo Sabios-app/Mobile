@@ -1,3 +1,5 @@
+import '../core/utils/date_utils.dart';
+
 class ActionPlanModel {
   final String id;
   final String title;
@@ -54,12 +56,8 @@ class ActionPlanModel {
       conselheiroNome: json['conselheiroNome']?.toString(),
       mentoringId: json['mentoringId']?.toString(),
       specialistId: json['specialistId']?.toString(),
-      completedAt: json['completedAt'] != null
-          ? DateTime.tryParse(json['completedAt'].toString())
-          : null,
-      createdAt: json['createdAt'] != null
-          ? DateTime.tryParse(json['createdAt'].toString())
-          : null,
+      completedAt: AppDateUtils.parseUtcToLocal(json['completedAt']),
+      createdAt: AppDateUtils.parseUtcToLocal(json['createdAt']),
       overdue: json['overdue'] == true,
       assignedByCounselor: json['assignedByCounselor'] == true,
     );

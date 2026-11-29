@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../../../core/utils/date_utils.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/widgets/network_avatar.dart';
@@ -15,6 +17,54 @@ class CounselorNextSessionCard extends StatelessWidget {
     required this.onEnterRoom,
     required this.onAssignTask,
   });
+  String _formatMentoringStatus(String status) {
+    switch (status.toUpperCase()) {
+      case 'REQUESTED':
+        return 'Solicitada';
+      case 'CONFIRMED':
+        return 'Confirmada';
+      case 'COMPLETED':
+        return 'Concluída';
+      case 'CANCELED':
+        return 'Cancelada';
+      case 'REJECTED':
+        return 'Rejeitada';
+      default:
+        return status;
+    }
+  }
+
+  Color _mentoringStatusColor(String status) {
+    switch (status.toUpperCase()) {
+      case 'CONFIRMED':
+        return const Color(0xFF2E7D32).withValues(alpha: 0.45);
+      case 'REQUESTED':
+        return AppColors.accentAmberDark.withValues(alpha: 0.45);
+      case 'COMPLETED':
+        return Colors.lightBlueAccent.withValues(alpha: 0.25);
+      case 'CANCELED':
+      case 'REJECTED':
+        return Colors.redAccent.withValues(alpha: 0.35);
+      default:
+        return Colors.white.withValues(alpha: 0.18);
+    }
+  }
+
+  Color _mentoringStatusBorderColor(String status) {
+    switch (status.toUpperCase()) {
+      case 'CONFIRMED':
+        return const Color(0xFF81C784).withValues(alpha: 0.6);
+      case 'REQUESTED':
+        return AppColors.accentGoldLight.withValues(alpha: 0.6);
+      case 'COMPLETED':
+        return Colors.lightBlueAccent.withValues(alpha: 0.5);
+      case 'CANCELED':
+      case 'REJECTED':
+        return Colors.redAccent.withValues(alpha: 0.6);
+      default:
+        return Colors.white.withValues(alpha: 0.25);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -36,10 +86,12 @@ class CounselorNextSessionCard extends StatelessWidget {
       );
     }
 
-    final clientName = session!.client?.name.isNotEmpty == true ? session!.client!.name : 'Cliente Mentorado';
+    final clientName = session!.client?.name.isNotEmpty == true
+        ? session!.client!.name
+        : 'Cliente Mentorado';
     final avatar = session!.client?.avatarUrl ?? '';
     final timeStr = session!.scheduledAt != null
-        ? '${session!.scheduledAt!.day}/${session!.scheduledAt!.month} às ${session!.scheduledAt!.hour}:00'
+        ? AppDateUtils.formatShortDateTime(session!.scheduledAt)
         : 'Hoje às 14:00';
 
     return Container(
@@ -65,14 +117,21 @@ class CounselorNextSessionCard extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.white.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: const Row(
                       children: [
-                        Icon(Icons.access_time_rounded, size: 14, color: AppColors.accentGoldLight),
+                        Icon(
+                          Icons.access_time_rounded,
+                          size: 14,
+                          color: AppColors.accentGoldLight,
+                        ),
                         SizedBox(width: 4),
                         Text(
                           'PRÓXIMA MENTORIA AGENDADA',
@@ -86,13 +145,19 @@ class CounselorNextSessionCard extends StatelessWidget {
                     ),
                   ),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(8),
+                      color: _mentoringStatusColor(session!.status),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: _mentoringStatusBorderColor(session!.status),
+                      ),
                     ),
                     child: Text(
-                      session!.status,
+                      _formatMentoringStatus(session!.status),
                       style: const TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
@@ -176,7 +241,9 @@ class CounselorNextSessionCard extends StatelessWidget {
                         backgroundColor: AppColors.accentGoldButton,
                         foregroundColor: AppColors.primaryTeal,
                         padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
                       ),
                       onPressed: onEnterRoom,
                       icon: const Icon(Icons.videocam_rounded, size: 20),
@@ -192,7 +259,9 @@ class CounselorNextSessionCard extends StatelessWidget {
                       backgroundColor: Colors.white.withValues(alpha: 0.18),
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.all(12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
                     ),
                     onPressed: onAssignTask,
                     icon: const Icon(Icons.add_task_rounded, size: 20),

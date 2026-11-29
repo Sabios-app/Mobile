@@ -61,7 +61,7 @@ class _ProfilePageState extends State<ProfilePage> {
     final name = _user?.name.isNotEmpty == true ? _user!.name : 'Marina Costa';
     final roleTitle = _user?.isCounselor == true ? 'CONTA DE CONSELHEIRO' : 'CONTA DE CLIENTE';
     final email = _user?.email.isNotEmpty == true ? _user!.email : 'marina@cafeaurora.com.br';
-    final avatar = _user?.avatarUrl ?? 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?crop=faces&fit=crop&w=200&h=200&q=85';
+    final avatar = _user?.avatarUrl ?? '';
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -123,7 +123,7 @@ class _ProfilePageState extends State<ProfilePage> {
                               borderRadius: BorderRadius.circular(999),
                             ),
                             child: Text(
-                              _user?.role ?? 'CLIENTE',
+                              _user?.isCounselor == true ? 'CONSELHEIRO' : 'CLIENTE',
                               style: const TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,
@@ -221,9 +221,24 @@ class _ProfilePageState extends State<ProfilePage> {
 
               OutlinedButton.icon(
                 onPressed: () async {
-                  await AuthService.logout();
-                  UserService.clearUser();
-                  widget.onLogout?.call();
+                  try {
+                    await AuthService.logout();
+                  } catch (_) {
+                    // Garante o logout local mesmo se falhar no servidor
+                  } finally {
+                    UserService.clearUser();
+                    if (mounted) {
+                      if (widget.onLogout != null) {
+                        widget.onLogout!.call();
+                      } else {
+                        // Ajuste para a sua rota ou tela inicial (AuthGate / LoginPage)
+                        Navigator.of(context, rootNavigator: true).pushNamedAndRemoveUntil(
+                          '/', // ou '/' se a raiz for o AuthGate
+                              (route) => false,
+                        );
+                      }
+                    }
+                  }
                 },
                 icon: const Icon(Icons.logout_rounded, color: Colors.redAccent),
                 label: const Text(

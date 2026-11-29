@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/utils/date_utils.dart';
 import '../../../../core/widgets/network_avatar.dart';
 import '../../../../models/mentoring_model.dart';
 
@@ -60,9 +61,10 @@ class CounselorPendingRequests extends StatelessWidget {
           ...pendingRequests.map((req) {
             final clientName = req.client?.name.isNotEmpty == true ? req.client!.name : 'Empreendedor';
             final avatar = req.client?.avatarUrl ?? '';
-            final scheduled = req.scheduledAt != null
-                ? '${req.scheduledAt!.day}/${req.scheduledAt!.month} às ${req.scheduledAt!.hour}:00'
-                : 'Horário a definir';
+            final scheduled = AppDateUtils.formatShortDateTime(
+              req.scheduledAt,
+              fallback: 'Horário a definir',
+            );
 
             return Container(
               margin: const EdgeInsets.only(bottom: 12),

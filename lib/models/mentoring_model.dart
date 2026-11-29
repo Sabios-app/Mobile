@@ -1,3 +1,4 @@
+import '../core/utils/date_utils.dart';
 import 'user_model.dart';
 import 'specialist_model.dart';
 
@@ -42,13 +43,9 @@ class MentoringModel {
       description: json['description']?.toString(),
       doubts: json['doubts']?.toString(),
       status: json['status']?.toString() ?? 'CONFIRMED',
-      scheduledAt: json['scheduledAt'] != null
-          ? DateTime.tryParse(json['scheduledAt'].toString())
-          : null,
+      scheduledAt: AppDateUtils.parseUtcToLocal(json['scheduledAt']),
+      createdAt: AppDateUtils.parseUtcToLocal(json['createdAt']),
       meetingLink: json['meetingLink']?.toString(),
-      createdAt: json['createdAt'] != null
-          ? DateTime.tryParse(json['createdAt'].toString())
-          : null,
     );
   }
 }

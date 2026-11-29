@@ -1,5 +1,6 @@
 import '../core/network/api_client.dart';
 import '../core/network/api_endpoints.dart';
+import '../core/utils/date_utils.dart';
 
 class AgendaSlot {
   final DateTime dateTime;
@@ -8,9 +9,11 @@ class AgendaSlot {
 
   factory AgendaSlot.fromJson(dynamic json) {
     if (json is String) {
-      return AgendaSlot(DateTime.tryParse(json) ?? DateTime.now());
+      return AgendaSlot(
+        AppDateUtils.parseUtcToLocal(json) ?? AppDateUtils.nowInBrazil(),
+      );
     }
-    return AgendaSlot(DateTime.now());
+    return AgendaSlot(AppDateUtils.nowInBrazil());
   }
 }
 
@@ -80,8 +83,10 @@ class AgendaService {
     required DateTime to,
   }) async {
     try {
-      final fromStr = '${from.year}-${from.month.toString().padLeft(2, '0')}-${from.day.toString().padLeft(2, '0')}';
-      final toStr = '${to.year}-${to.month.toString().padLeft(2, '0')}-${to.day.toString().padLeft(2, '0')}';
+      final fromStr =
+          '${from.year}-${from.month.toString().padLeft(2, '0')}-${from.day.toString().padLeft(2, '0')}';
+      final toStr =
+          '${to.year}-${to.month.toString().padLeft(2, '0')}-${to.day.toString().padLeft(2, '0')}';
 
       final response = await ApiClient.get(
         ApiEndpoints.specialistSlots(specialistId),
@@ -93,7 +98,7 @@ class AgendaService {
 
       if (response is List) {
         return response
-            .map((item) => DateTime.tryParse(item.toString()))
+            .map((item) => AppDateUtils.parseUtcToLocal(item.toString()))
             .whereType<DateTime>()
             .toList();
       }

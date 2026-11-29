@@ -1,3 +1,5 @@
+import '../core/utils/date_utils.dart';
+
 class UserModel {
   final String id;
   final String name;
@@ -19,8 +21,8 @@ class UserModel {
 
   bool get isCounselor =>
       role.toUpperCase() == 'CONSELHEIRO' ||
-      role.toUpperCase() == 'COUNSELOR' ||
-      role.toUpperCase() == 'SPECIALIST';
+          role.toUpperCase() == 'COUNSELOR' ||
+          role.toUpperCase() == 'SPECIALIST';
   bool get isClient => role.toUpperCase() == 'CLIENT';
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
@@ -31,9 +33,7 @@ class UserModel {
       role: json['role']?.toString() ?? 'CLIENT',
       phone: json['phone']?.toString(),
       avatarUrl: json['avatarUrl']?.toString(),
-      createdAt: json['createdAt'] != null
-          ? DateTime.tryParse(json['createdAt'].toString())
-          : null,
+      createdAt: AppDateUtils.parseUtcToLocal(json['createdAt']),
     );
   }
 
@@ -44,6 +44,6 @@ class UserModel {
     'role': role,
     if (phone != null) 'phone': phone,
     if (avatarUrl != null) 'avatarUrl': avatarUrl,
-    if (createdAt != null) 'createdAt': createdAt!.toIso8601String(),
+    if (createdAt != null) 'createdAt': createdAt!.toUtc().toIso8601String(),
   };
 }

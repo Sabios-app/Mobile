@@ -1,3 +1,5 @@
+import '../core/utils/date_utils.dart';
+
 class NotificationModel {
   final String id;
   final String type;
@@ -37,9 +39,7 @@ class NotificationModel {
       message: json['message']?.toString() ?? '',
       mentoringId: json['mentoringId']?.toString(),
       read: json['read'] == true,
-      createdAt: json['createdAt'] != null
-          ? DateTime.tryParse(json['createdAt'].toString())
-          : null,
+      createdAt: AppDateUtils.parseUtcToLocal(json['createdAt']),
     );
   }
 }

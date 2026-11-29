@@ -18,10 +18,19 @@ class NetworkAvatar extends StatelessWidget {
   });
 
   String get _initials {
-    final parts = name.trim().split(' ');
+    final parts = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+
     if (parts.isEmpty) return 'S';
-    if (parts.length == 1) return parts[0].substring(0, 1).toUpperCase();
-    return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
+    if (parts.length == 1) {
+      return parts[0].substring(0, 1).toUpperCase();
+    }
+    final first = parts[0].substring(0, 1);
+    final second = parts[1].substring(0, 1);
+    return '$first$second'.toUpperCase();
   }
 
   @override
@@ -68,12 +77,12 @@ class NetworkAvatar extends StatelessWidget {
             : null,
         boxShadow: hasBorder
             ? [
-                BoxShadow(
-                  color: AppColors.primaryTeal.withValues(alpha: 0.1),
-                  blurRadius: 6,
-                  offset: const Offset(0, 2),
-                )
-              ]
+          BoxShadow(
+            color: AppColors.primaryTeal.withValues(alpha: 0.1),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          )
+        ]
             : null,
       ),
       child: ClipRRect(

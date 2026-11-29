@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/network/api_client.dart';
+import '../../../core/utils/date_utils.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/network_avatar.dart';
@@ -41,8 +43,8 @@ class MentorBookingSheet extends StatefulWidget {
     required this.onClose,
   });
 
-  static void show(BuildContext context, Mentor mentor) {
-    showModalBottomSheet(
+  static Future<void> show(BuildContext context, Mentor mentor) {
+    return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -61,7 +63,9 @@ class _MentorBookingSheetState extends State<MentorBookingSheet> {
   final _titleController = TextEditingController(text: 'Sessão de mentoria');
   final _doubtsController = TextEditingController();
 
-  DateTime _selectedDate = DateTime.now().add(const Duration(days: 1));
+  DateTime _selectedDate = AppDateUtils.nowInBrazil().add(
+    const Duration(days: 1),
+  );
   TimeOfDay _selectedTime = const TimeOfDay(hour: 10, minute: 0);
 
   List<DateTime> _availableSlots = [];
@@ -98,10 +102,10 @@ class _MentorBookingSheetState extends State<MentorBookingSheet> {
     final times = _availableSlots
         .where(
           (dt) =>
-      dt.year == _selectedDate.year &&
-          dt.month == _selectedDate.month &&
-          dt.day == _selectedDate.day,
-    )
+              dt.year == _selectedDate.year &&
+              dt.month == _selectedDate.month &&
+              dt.day == _selectedDate.day,
+        )
         .map((dt) => TimeOfDay(hour: dt.hour, minute: dt.minute))
         .toList();
 
@@ -129,22 +133,11 @@ class _MentorBookingSheetState extends State<MentorBookingSheet> {
   }
 
   String _formatTime(TimeOfDay time) {
-    final hour = time.hour.toString().padLeft(2, '0');
-    final minute = time.minute.toString().padLeft(2, '0');
-    return '$hour:$minute';
+    return AppDateUtils.formatTimeOfDay(time.hour, time.minute);
   }
 
   DateTime? _parseSpecialistLocalDateTime(String raw) {
-    final match =
-    RegExp(r'^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})').firstMatch(raw.trim());
-    if (match == null) return DateTime.tryParse(raw)?.toLocal();
-    return DateTime(
-      int.parse(match.group(1)!),
-      int.parse(match.group(2)!),
-      int.parse(match.group(3)!),
-      int.parse(match.group(4)!),
-      int.parse(match.group(5)!),
-    );
+    return AppDateUtils.parseBrazilWallTime(raw);
   }
 
   Future<void> _loadFreeSlots() async {
@@ -154,7 +147,7 @@ class _MentorBookingSheetState extends State<MentorBookingSheet> {
     });
 
     try {
-      final now = DateTime.now();
+      final now = AppDateUtils.nowInBrazil();
       final from = DateTime(now.year, now.month, now.day);
       final to = from.add(const Duration(days: 28));
       final url =
@@ -198,22 +191,25 @@ class _MentorBookingSheetState extends State<MentorBookingSheet> {
     final dayKeys = _availableDayKeys;
     if (dayKeys.isEmpty) {
       setState(() {
-        _errorMessage =
-        'Este especialista não possui dias disponíveis nos próximos 30 dias.';
+        _errorMessage = 'Este especialista não possui dias disponíveis nos próximos 30 dias.';
       });
       return;
     }
 
-    final sortedDates = _availableSlots
-        .map((dt) => DateTime(dt.year, dt.month, dt.day))
-        .toList()
-      ..sort();
+    final sortedDates =
+        _availableSlots
+            .map((dt) => DateTime(dt.year, dt.month, dt.day))
+            .toList()
+          ..sort();
 
     final firstDate = sortedDates.first;
     final lastDate = sortedDates.last;
 
-    DateTime safeInitial =
-    DateTime(_selectedDate.year, _selectedDate.month, _selectedDate.day);
+    DateTime safeInitial = DateTime(
+      _selectedDate.year,
+      _selectedDate.month,
+      _selectedDate.day,
+    );
     if (safeInitial.isBefore(firstDate) ||
         safeInitial.isAfter(lastDate) ||
         !dayKeys.contains(_formatIsoDate(safeInitial))) {
@@ -265,8 +261,10 @@ class _MentorBookingSheetState extends State<MentorBookingSheet> {
   Future<void> _handleBooking() async {
     if (_isSubmitting) return;
 
+    final nowBrazilLocal = AppDateUtils.nowInBrazil();
+
     final scheduled = _scheduledDateTime;
-    if (!scheduled.isAfter(DateTime.now().add(const Duration(minutes: 5)))) {
+    if (!scheduled.isAfter(nowBrazilLocal.add(const Duration(minutes: 5)))) {
       setState(() {
         _errorMessage = 'Selecione uma data e horário futuros.';
       });
@@ -320,7 +318,8 @@ class _MentorBookingSheetState extends State<MentorBookingSheet> {
         left: 20,
         right: 20,
         top: 14,
-        bottom: 24 +
+        bottom:
+            24 +
             MediaQuery.of(context).viewInsets.bottom +
             MediaQuery.of(context).padding.bottom,
       ),
@@ -399,10 +398,7 @@ class _MentorBookingSheetState extends State<MentorBookingSheet> {
                   ),
                   child: const Text(
                     'Concluir',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                    ),
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
                   ),
                 ),
               ),
@@ -476,7 +472,10 @@ class _MentorBookingSheetState extends State<MentorBookingSheet> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text('DATA E HORÁRIO', style: AppTextStyles.eyebrow),
+                        const Text(
+                          'DATA E HORÁRIO',
+                          style: AppTextStyles.eyebrow,
+                        ),
                         Text(
                           widget.mentor.price,
                           style: const TextStyle(
@@ -493,7 +492,10 @@ class _MentorBookingSheetState extends State<MentorBookingSheet> {
                         Expanded(
                           child: OutlinedButton.icon(
                             onPressed: _pickDate,
-                            icon: const Icon(Icons.calendar_today_outlined, size: 17),
+                            icon: const Icon(
+                              Icons.calendar_today_outlined,
+                              size: 17,
+                            ),
                             label: Text(_formatDate(_selectedDate)),
                             style: OutlinedButton.styleFrom(
                               foregroundColor: AppColors.textPrimary,
@@ -541,7 +543,8 @@ class _MentorBookingSheetState extends State<MentorBookingSheet> {
                         spacing: 8,
                         runSpacing: 6,
                         children: daySlots.map((time) {
-                          final isSelected = time.hour == _selectedTime.hour &&
+                          final isSelected =
+                              time.hour == _selectedTime.hour &&
                               time.minute == _selectedTime.minute;
                           return ChoiceChip(
                             label: Text(_formatTime(time)),
@@ -550,7 +553,9 @@ class _MentorBookingSheetState extends State<MentorBookingSheet> {
                             labelStyle: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
-                              color: isSelected ? Colors.white : AppColors.textPrimary,
+                              color: isSelected
+                                  ? Colors.white
+                                  : AppColors.textPrimary,
                             ),
                             onSelected: (_) {
                               setState(() {
@@ -607,8 +612,9 @@ class _MentorBookingSheetState extends State<MentorBookingSheet> {
                   decoration: BoxDecoration(
                     color: Colors.red.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(14),
-                    border:
-                    Border.all(color: Colors.redAccent.withValues(alpha: 0.4)),
+                    border: Border.all(
+                      color: Colors.redAccent.withValues(alpha: 0.4),
+                    ),
                   ),
                   child: Text(
                     _errorMessage!,
@@ -636,20 +642,20 @@ class _MentorBookingSheetState extends State<MentorBookingSheet> {
                   ),
                   child: _isSubmitting
                       ? const SizedBox(
-                    height: 20,
-                    width: 20,
-                    child: CircularProgressIndicator(
-                      color: Colors.white,
-                      strokeWidth: 2,
-                    ),
-                  )
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(
+                            color: Colors.white,
+                            strokeWidth: 2,
+                          ),
+                        )
                       : const Text(
-                    'Reservar este horário',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
+                          'Reservar este horário',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
                 ),
               ),
               const SizedBox(height: 6),

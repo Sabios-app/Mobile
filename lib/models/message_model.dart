@@ -1,3 +1,4 @@
+import '../core/utils/date_utils.dart';
 import 'user_model.dart';
 import 'specialist_model.dart';
 
@@ -28,12 +29,8 @@ class ConversationModel {
           ? SpecialistModel.fromJson(json['specialist'])
           : null,
       lastMessage: json['lastMessage']?.toString() ?? '',
-      lastMessageAt: json['lastMessageAt'] != null
-          ? DateTime.tryParse(json['lastMessageAt'].toString())
-          : null,
-      createdAt: json['createdAt'] != null
-          ? DateTime.tryParse(json['createdAt'].toString())
-          : null,
+      lastMessageAt: AppDateUtils.parseUtcToLocal(json['lastMessageAt']),
+      createdAt: AppDateUtils.parseUtcToLocal(json['createdAt']),
     );
   }
 }
@@ -64,9 +61,7 @@ class ChatMessageModel {
           : null,
       content: json['content']?.toString() ?? '',
       isRead: json['isRead'] == true,
-      createdAt: json['createdAt'] != null
-          ? DateTime.tryParse(json['createdAt'].toString())
-          : null,
+      createdAt: AppDateUtils.parseUtcToLocal(json['createdAt']),
     );
   }
 }
