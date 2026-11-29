@@ -18,15 +18,46 @@ class NotificationItem {
   });
 }
 
-class NotificationsPopover extends StatelessWidget {
+class NotificationsPopover extends StatefulWidget {
   final List<NotificationItem> notifications;
   final VoidCallback onClose;
+  final Future<void> Function(NotificationItem item)? onDismiss;
 
   const NotificationsPopover({
     super.key,
     required this.notifications,
     required this.onClose,
+    this.onDismiss,
   });
+
+  @override
+  State<NotificationsPopover> createState() => _NotificationsPopoverState();
+}
+
+class _NotificationsPopoverState extends State<NotificationsPopover> {
+  late List<NotificationItem> _items;
+
+  @override
+  void initState() {
+    super.initState();
+    _items = List<NotificationItem>.from(widget.notifications);
+  }
+
+  @override
+  void didUpdateWidget(covariant NotificationsPopover oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.notifications != widget.notifications) {
+      _items = List<NotificationItem>.from(widget.notifications);
+    }
+  }
+
+  void _handleDismissed(int index) {
+    final removed = _items[index];
+    setState(() {
+      _items.removeAt(index);
+    });
+    widget.onDismiss?.call(removed);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -63,7 +94,7 @@ class NotificationsPopover extends StatelessWidget {
                 ),
               ),
               GestureDetector(
-                onTap: onClose,
+                onTap: widget.onClose,
                 behavior: HitTestBehavior.opaque,
                 child: const Padding(
                   padding: EdgeInsets.all(4),
@@ -80,50 +111,94 @@ class NotificationsPopover extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          ...notifications.map((item) {
-            return Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceSage,
-                borderRadius: BorderRadius.circular(16),
+          if (_items.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: Text(
+                'Nenhuma notificação por aqui.',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: AppColors.textMuted,
+                ),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            )
+          else
+            ...List.generate(_items.length, (index) {
+              final item = _items[index];
+              return Dismissible(
+                key: ValueKey(item.id),
+                direction: DismissDirection.horizontal,
+                onDismissed: (_) => _handleDismissed(index),
+                background: Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  decoration: BoxDecoration(
+                    color: Colors.redAccent.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  alignment: Alignment.centerLeft,
+                  child: const Icon(
+                    Icons.delete_outline_rounded,
+                    color: Colors.redAccent,
+                  ),
+                ),
+                secondaryBackground: Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  decoration: BoxDecoration(
+                    color: Colors.redAccent.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  alignment: Alignment.centerRight,
+                  child: const Icon(
+                    Icons.delete_outline_rounded,
+                    color: Colors.redAccent,
+                  ),
+                ),
+                child: Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceSage,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        item.title,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
-                        ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            item.title,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          Text(
+                            item.time,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
                       ),
+                      const SizedBox(height: 4),
                       Text(
-                        item.time,
+                        item.message,
                         style: const TextStyle(
-                          fontSize: 11,
-                          color: AppColors.textSecondary,
+                          fontSize: 12,
+                          height: 1.4,
+                          color: AppColors.textMuted,
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    item.message,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      height: 1.4,
-                      color: AppColors.textMuted,
-                    ),
-                  ),
-                ],
-              ),
-            );
-          }),
+                ),
+              );
+            }),
         ],
       ),
     );
